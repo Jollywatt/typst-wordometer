@@ -25,6 +25,50 @@ In this document, there are #total-words words all up.
 ])
 ```
 
+## Counting text produced by show rules
+
+Normally Wordometer counts the content you pass in, before Typst lays it out.
+If a show rule repeats or removes words, try `method: "shown"` on the affected
+block. Put the rule **inside** the block so that it runs before the counting
+rule. Moving it outside can give you the original count again.
+
+```typ
+#import "src/exports.typ": word-count, total-words
+
+#word-count(method: "shown")[
+  #show "word": name => box[#name #name]
+  word word word word
+]
+#total-words // 8
+```
+
+This example uses the local checkout. With a callback, any number printed
+inside the block counts too. For example, this displays eight words and a 9.
+
+```typ
+#word-count(method: "shown", total => [
+  #show "word": name => box[#name #name]
+  word word word word $=>$ #total.words
+])
+```
+
+For a whole document, put `#show: word-count.with(method: "shown")` before
+the rules you want to observe. For a generated abstract, wrap just the call
+that produces it, e.g. `#word-count(method: "shown")[#pubmatter.show-abstract-block(fm)]`.
+This mode needs layout, so it isn't available on `word-count-of`.
+
+**Limits.** This is a count of text runs, not a PDF text extractor. It records
+non-whitespace matches as labelled metadata and passes them, joined by spaces,
+to the counter on the next layout pass. It skips hidden content and equations.
+For additional exclusions use element functions, labels or where selectors,
+not string names. Generated headings or numbering can count, and styling
+that splits a word or replacements within a word can affect the result.
+
+Use this mode on short blocks first. Markers can affect spacing and are visible
+to metadata queries. Very long unbroken paragraphs can hit Typst's grouping
+limit. If the count changes the text being counted, layout may not converge.
+Printing the total outside the counted block avoids counting it again.
+
 ## Excluding elements
 
 You can exclude elements by name (e.g., `"caption"`), function (e.g., `figure.caption`), where-selector (e.g., `raw.where(block: true)`), or label (e.g., `<no-wc>`).
