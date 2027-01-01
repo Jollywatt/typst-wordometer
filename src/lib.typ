@@ -330,6 +330,13 @@
 #let total-characters = global-total("characters")
 #let total-sentences = global-total("sentences")
 
+#let update-total(stats) = {
+  state("wordometer").update(old-stats => {
+    if old-stats == none { return stats }
+    dictionary-sum(old-stats, stats)
+  })
+}
+
 /// Get word count statistics of the given content and store the results in
 /// global state. Should only be used once in the document.
 ///
@@ -352,11 +359,41 @@
   ..options,
 ) = {
   let stats = word-count-of(content, ..options)
-  state("wordometer").update(old-stats => {
-    if old-stats == none { return stats }
-    dictionary-sum(old-stats, stats)
-  })
+  update-total(stats)
   content
+}
+
+#let count-shown(arg, exclude: (), counter: string-word-count) = context {
+  // Each invocation reads only its own markers from the previous layout pass.
+  let scope = here()
+  // Keep markers adjacent to the token. A space before the label changes the text.
+  let mark(value) = [#metadata((scope, value))<wordometer-shown>]
+  let depth = 0
+  let words = ()
+  for item in query(<wordometer-shown>) {
+    let (owner, value) = item.value
+    if owner != scope { continue }
+    if type(value) == int {
+      depth += value
+    } else if depth == 0 {
+      words.push(value)
+    }
+  }
+  let stats = counter(words.join(" ") + "")
+
+  // Bracket excluded subtrees, including nested ones.
+  let excluded = (exclude,).flatten()
+  assert(not excluded.any(x => type(x) == str),
+    message: "With method shown, use element functions, labels or selectors instead of string names.")
+  let skip = selector(hide).or(math.equation, ..excluded)
+  show regex("\S+"): it => { it; mark(it.text) }
+  show skip: it => { mark(1); it; mark(-1) }
+  if type(arg) == function {
+    arg(stats)
+  } else {
+    update-total(stats)
+    arg
+  }
 }
 
 /// Perform a word count on content.
@@ -379,17 +416,20 @@
   ///   ```
   /// -> content | function
   arg,
+  /// See `word-count-of()`, or use "shown" to count text after show rules
+  /// defined inside the counted content. This mode needs layout context.
+  method: "stringify",
   /// Additional named arguments:
-  /// - `exclude`: Content to exclude from word count (see `map-tree()`). Can be
-  ///   an array of element functions, element function names, or labels.
-  /// - `counter`: A function that accepts a string and returns a dictionary of
-  ///   counts.
-  /// - `method`: Content traversal method to use (see `word-count-of()`).
+  /// - `exclude`: Elements, labels or where selectors. String names are only
+  ///   supported by the source-based methods.
+  /// - `counter`: A function from a string to a dictionary of counts.
   ..options,
 ) = {
-  if type(arg) == function {
-    word-count-callback(arg, ..options)
+  if method == "shown" {
+    count-shown(arg, ..options)
+  } else if type(arg) == function {
+    word-count-callback(arg, method: method, ..options)
   } else {
-    word-count-global(arg, ..options)
+    word-count-global(arg, method: method, ..options)
   }
 }
